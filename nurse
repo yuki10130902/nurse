@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>40代からの看護師 1分診断</title>
+  <style>
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;margin:0;background:#f7f7f7;color:#111}
+    .wrap{max-width:720px;margin:0 auto;padding:16px}
+    .card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 8px rgba(0,0,0,.06);margin:12px 0}
+    h1{font-size:20px;margin:0 0 8px}
+    .sub{color:#555;font-size:13px;line-height:1.5}
+    .q{font-weight:700;margin:12px 0 8px}
+    .btn{display:block;width:100%;padding:12px 14px;border-radius:10px;border:1px solid #ddd;background:#fff;text-align:left;margin:8px 0;font-size:15px}
+    .btn:active{transform:scale(.99)}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .pill{flex:1;min-width:150px}
+    input,select{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:15px;background:#fff}
+    .cta{display:block;width:100%;padding:14px 16px;border-radius:10px;border:0;background:#111;color:#fff;font-size:16px;font-weight:700;margin-top:10px}
+    .ghost{background:#fff;color:#111;border:1px solid #111}
+    .note{font-size:12px;color:#666;line-height:1.5}
+    .tag{display:inline-block;background:#f0f0f0;padding:4px 8px;border-radius:999px;font-size:12px;margin:0 6px 6px 0}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="screen-start">
+    <h1>40代からの看護師「無理なく続く働き方」1分診断</h1>
+    <div class="sub">
+      7問に答えるだけで、あなたに合う方向性を4タイプで判定します。<br/>
+      ※無理な転職は勧めません。条件が合う選択肢だけ提案します。
+    </div>
+    <button class="cta" onclick="start()">診断をはじめる</button>
+    <div class="note" style="margin-top:10px;">
+      個人情報（住所・勤務先名など）はここでは取りません。最後に「希望エリア」など最低限だけ確認します。
+    </div>
+  </div>
+
+  <div class="card" id="screen-quiz" style="display:none;">
+    <div class="tag" id="progress"></div>
+    <div class="q" id="qText"></div>
+    <div id="options"></div>
+  </div>
+
+  <div class="card" id="screen-result" style="display:none;">
+    <h1 id="rTitle"></h1>
+    <div class="sub" id="rReason"></div>
+
+    <div style="margin-top:10px;">
+      <div class="tag" id="rFit1"></div>
+      <div class="tag" id="rFit2"></div>
+      <div class="tag" id="rFit3"></div>
+    </div>
+
+    <div class="card" style="background:#fafafa;">
+      <div class="q" style="margin-top:0;">求人候補を3つに絞るため、3点だけ教えてください</div>
+      <div class="row">
+        <div class="pill">
+          <div class="sub">希望エリア（例：東京都、神奈川など）</div>
+          <input id="area" placeholder="例：東京都" />
+        </div>
+        <div class="pill">
+          <div class="sub">夜勤</div>
+          <select id="night">
+            <option>不可（ゼロ希望）</option>
+            <option>減らしたい（回数調整）</option>
+            <option>条件次第なら可</option>
+            <option>現状のままでも可</option>
+          </select>
+        </div>
+        <div class="pill">
+          <div class="sub">入職時期</div>
+          <select id="timing">
+            <option>今すぐ〜1ヶ月</option>
+            <option>3ヶ月以内</option>
+            <option>半年以内</option>
+            <option>未定（情報収集中）</option>
+          </select>
+        </div>
+      </div>
+      <div class="note" style="margin-top:10px;">
+        送信内容は「求人候補提示・面談調整」のためにのみ使用します。
+      </div>
+    </div>
+
+    <button class="cta" onclick="sendToLine()">結果をLINEで送る（求人候補3つへ）</button>
+    <button class="cta ghost" onclick="sendForMiniCall()">10分ヒアリング希望（候補日を送る）</button>
+
+    <div class="note" style="margin-top:10px;">
+      ※上のボタンは、LINE公式アカウントのトーク画面を開き、入力欄にメッセージを入れた状態にします（送信はあなたが押します）。:contentReference[oaicite:7]{index=7}
+    </div>
+  </div>
+</div>
+
+<script>
+  // ★ここだけ置き換え：あなたのLINE公式アカウントの「ベーシックID」（例：@abc123）
+  const OFFICIAL_ACCOUNT_ID = "@YOUR_ID_HERE";
+
+  // タイプID
+  const T = { A:"負担軽減×安定", B:"家庭両立×柔軟", C:"経験活用×収入維持", D:"新領域シフト" };
+
+  // スコア
+  const score = { A:0, B:0, C:0, D:0 };
+  const answers = {}; // tie-break用
+
+  // 設問（前回のロジックをLINE内診断向けに実装）
+  const questions = [
+    { id:"q1", text:"いま一番負担に感じるのは？",
+      options:[
+        { label:"体力（移乗・走り回る・腰など）", add:{A:2} },
+        { label:"夜勤/不規則で回復しない", add:{A:2} },
+        { label:"人間関係/職場の空気", add:{B:1, D:1} },
+        { label:"家庭（介護・子育て・家事）との両立", add:{B:2} },
+        { label:"収入が下がるのが不安", add:{C:2} },
+        { label:"今後が不安（成長/キャリア）", add:{D:2} }
+      ]
+    },
+    { id:"q2", text:"夜勤について当てはまるのは？",
+      options:[
+        { label:"もう無理（できればゼロ）", add:{A:2, B:1} },
+        { label:"減らしたい（回数調整）", add:{A:1, B:1} },
+        { label:"続けられる（条件が合えばOK）", add:{C:1} },
+        { label:"そもそも夜勤なし", add:{C:1} }
+      ]
+    },
+    { id:"q3", text:"体力面の実感は？",
+      options:[
+        { label:"限界が近い（休んでも回復しない）", add:{A:2, B:1} },
+        { label:"きつい日が増えた", add:{A:1} },
+        { label:"まだ大丈夫", add:{C:1, D:1} }
+      ]
+    },
+    { id:"q4", text:"家庭の制約は？",
+      options:[
+        { label:"介護がある（急な対応もあり得る）", add:{B:2} },
+        { label:"子育て/家族都合がある", add:{B:2} },
+        { label:"特にない", add:{C:1, D:1} }
+      ]
+    },
+    { id:"q5", text:"収入の優先度は？",
+      options:[
+        { label:"できれば上げたい/維持したい（下げたくない）", add:{C:2} },
+        { label:"多少下がっても、負担が減るならOK", add:{A:1} },
+        { label:"まずは働き方（時間/休み）優先", add:{B:1} }
+      ]
+    },
+    { id:"q6", text:"新しい領域（訪問/健診/企業など）への移行は？",
+      options:[
+        { label:"前向き（学び直しもOK）", add:{D:2} },
+        { label:"条件次第なら（教育体制があれば）", add:{D:1} },
+        { label:"できれば避けたい（慣れた環境が良い）", add:{A:1} }
+      ]
+    },
+    { id:"q7", text:"今後の役割はどれが近い？",
+      options:[
+        { label:"現場プレイヤーとして無理なく続けたい", add:{A:1, B:1} },
+        { label:"教育・指導（育成）に寄せたい", add:{C:2} },
+        { label:"リーダー/管理に寄せたい", add:{C:2} },
+        { label:"まだ決めていない", add:{D:1} }
+      ]
+    }
+  ];
+
+  let idx = 0;
+
+  function start(){
+    document.getElementById("screen-start").style.display="none";
+    document.getElementById("screen-quiz").style.display="";
+    idx = 0;
+    render();
+  }
+
+  function render(){
+    const q = questions[idx];
+    document.getElementById("progress").innerText = `Q${idx+1} / ${questions.length}`;
+    document.getElementById("qText").innerText = q.text;
+
+    const box = document.getElementById("options");
+    box.innerHTML = "";
+    q.options.forEach((opt, i) => {
+      const b = document.createElement("button");
+      b.className = "btn";
+      b.innerText = opt.label;
+      b.onclick = () => choose(q.id, opt);
+      box.appendChild(b);
+    });
+  }
+
+  function choose(qid, opt){
+    answers[qid] = opt.label;
+    Object.entries(opt.add || {}).forEach(([k,v]) => score[k] += v);
+
+    idx++;
+    if(idx >= questions.length){
+      showResult();
+    }else{
+      render();
+    }
+  }
+
+  function topType(){
+    // 最大スコアを探す
+    const entries = Object.entries(score);
+    entries.sort((a,b)=>b[1]-a[1]);
+    const best = entries[0];
+    const second = entries[1];
+
+    // 同点のときの簡易ルール（前回提示の方針）
+    if(best[1] === second[1]){
+      const q4 = answers["q4"] || "";
+      const q6 = answers["q6"] || "";
+      if((best[0]==="A" && second[0]==="B") || (best[0]==="B" && second[0]==="A")){
+        if(q4.includes("介護") || q4.includes("子育て")) return "B";
+        return "A";
+      }
+      if((best[0]==="C" && second[0]==="D") || (best[0]==="D" && second[0]==="C")){
+        if(q6.includes("前向き") || q6.includes("条件次第")) return "D";
+        return "C";
+      }
+    }
+    return best[0];
+  }
+
+  function showResult(){
+    document.getElementById("screen-quiz").style.display="none";
+    document.getElementById("screen-result").style.display="";
+
+    const k = topType();
+    const title = `診断結果：${T[k]}`;
+    document.getElementById("rTitle").innerText = title;
+
+    const reasons = {
+      A:"体力/夜勤負担を下げて、長く続けられる環境に寄せるのが合いそうです。",
+      B:"家庭都合を前提に、突発対応に強い勤務設計（シフト確定の早さ等）が重要です。",
+      C:"経験・役割で評価される環境（教育/リーダー/専門）に寄せると収入が安定しやすいです。",
+      D:"働き方の構造を変える方向（訪問/健診/企業など）で満足度が上がりやすいタイプです。"
+    };
+    document.getElementById("rReason").innerText = reasons[k] || "";
+
+    const fits = {
+      A:["外来/クリニック（夜勤なし）","慢性期/回復期（ペース調整）","条件の良い施設（負担実態確認が鍵）"],
+      B:["時短・日勤固定の枠","シフト確定が早い職場","通勤負担が小さい職場"],
+      C:["教育担当/リーダー候補","手当・評価が明確な職場","専門を活かせる領域（経験次第）"],
+      D:["教育体制のある訪問","健診/検診（リズム重視）","企業/治験など（業務特性確認）"]
+    };
+    const f = fits[k] || ["","", ""];
+    document.getElementById("rFit1").innerText = f[0];
+    document.getElementById("rFit2").innerText = f[1];
+    document.getElementById("rFit3").innerText = f[2];
+
+    // 保存しておく
+    window.__resultKey = k;
+    window.__resultTitle = title;
+  }
+
+  function buildMessage(extra){
+    const area = (document.getElementById("area").value || "未入力").trim();
+    const night = document.getElementById("night").value;
+    const timing = document.getElementById("timing").value;
+
+    const lines = [
+      "【1分診断】40代からの看護師（無理なく続く働き方）",
+      window.__resultTitle || "診断結果：未取得",
+      `希望エリア：${area}`,
+      `夜勤：${night}`,
+      `入職時期：${timing}`,
+      "",
+      extra || "求人候補を3つだけお願いします。"
+    ];
+    return lines.join("\n");
+  }
+
+  // LINE公式アカウントのトークを開き、入力欄にテキストを入れた状態にする
+  // 公式仕様：oaMessage URLスキーム（Percent-encode必須）:contentReference[oaicite:8]{index=8}
+  function openOaMessage(text){
+    const url = "https://line.me/R/oaMessage/"
+      + encodeURIComponent(OFFICIAL_ACCOUNT_ID)
+      + "/?"
+      + encodeURIComponent(text);
+    location.href = url;
+  }
+
+  function sendToLine(){
+    if(!OFFICIAL_ACCOUNT_ID.startsWith("@")){
+      alert("OFFICIAL_ACCOUNT_ID（@から始まるベーシックID）を設定してください");
+      return;
+    }
+    openOaMessage(buildMessage("求人候補を3つだけお願いします。"));
+  }
+
+  function sendForMiniCall(){
+    if(!OFFICIAL_ACCOUNT_ID.startsWith("@")){
+      alert("OFFICIAL_ACCOUNT_ID（@から始まるベーシックID）を設定してください");
+      return;
+    }
+    openOaMessage(buildMessage("10分ヒアリング希望です。候補日時：① ② ③"));
+  }
+</script>
+</body>
+</html>
